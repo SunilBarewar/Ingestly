@@ -1,0 +1,269 @@
+# Ingestly — Project Conventions
+
+## Monorepo Layout
+
+```
+apps/
+  api/        Fastify REST API
+  web/        React SPA
+  worker/     Background job processor
+packages/
+  shared/     Shared Zod schemas, types, constants, error classes
+  db/         Drizzle ORM client, migrations, query helpers
+```
+
+Packages are referenced as workspace dependencies: `"@ingestly/shared": "workspace:*"`.
+
+---
+
+## Environment Variables
+
+Each app owns its own `.env` / `.env.example` at **its own root**, not at the monorepo root.
+
+```
+apps/api/.env
+apps/api/.env.example
+apps/web/.env
+apps/web/.env.example
+apps/worker/.env
+apps/worker/.env.example
+```
+
+Scripts load env from the local path:
+
+```json
+"dev": "tsx watch --env-file=.env src/server.ts"
+```
+
+The monorepo root `.env` is **not used** by any app — do not put app-specific vars there.
+
+---
+
+## Shared Package (`@ingestly/shared`)
+
+### Named exports
+
+| Sub-path                       | Contents                                               |
+| ------------------------------ | ------------------------------------------------------ |
+| `@ingestly/shared`             | Error classes, `HttpStatus`, `ErrorCode`               |
+| `@ingestly/shared/schemas`     | All Zod schemas + inferred TypeScript types            |
+| `@ingestly/shared/constants`   | `HttpStatus`, `ErrorCode` constants                    |
+| `@ingestly/shared/errors`      | `AppError`, `NotFoundError`, `UnauthorizedError`, etc. |
+| `@ingestly/shared/environment` | Env parsing helpers                                    |
+
+### Schemas are the single source of truth
+
+All Zod schemas and their inferred TypeScript types live in `packages/shared/src/schemas/`. Neither the API nor the web app redeclares a type that already exists there.
+
+```
+packages/shared/src/schemas/
+  response.ts   — apiResponse<T>(), paginatedResponse<T>(), AckResponse, PaginationMeta
+  auth.ts       — CredentialsBody, AuthData, AuthResponse
+  accounts.ts   — AccountData, AccountResponse, UpdateAccountBody, ApiKeyData, ApiKeyResponse
+  error.ts      — ErrorResponse
+  index.ts      — re-exports everything above
+```
+
+**Rules:**
+
+- Add a new Zod schema here first, then import it in the app.
+- Always export both the schema (`z.ZodType`) and the inferred type (`z.infer<typeof …>`) under the same name.
+- Import schemas in the API with `import { … } from "@ingestly/shared/schemas"`.
+- Import schemas in the web with `import type { … } from "@ingestly/shared/schemas"` (type-only where possible).
+
+---
+
+## API (`apps/api`)
+
+### Directory structure
+
+```
+src/
+  server.ts         entry point — builds Fastify instance and starts listening
+  app.ts            registers plugins and routes
+  env.ts            validated env with Zod
+  lib/              pure utilities (jwt, password, api-key)
+  plugins/          Fastify plugins (auth guard, error handler, Scalar docs)
+  routes/           one directory per resource
+    <resource>/
+      index.ts               registers all sub-routes for the resource
+      <resource>-schemas.ts  route-local schema helpers (IdParams, security, protectedErrorResponses)
+      <verb>-<resource>.ts   one file per route handler
+  schemas/
+    error.ts        re-exports ErrorResponse from @ingestly/shared/schemas
+  utils/
+    response.ts     successResponse(), paginatedResponse()
+```
+
+### Route handlers
+
+Each route is a `FastifyPluginAsyncZod`:
+
+```ts
+export const getAccountRoute: FastifyPluginAsyncZod = async (app) => {
+  app.get("/:id", { schema: { … } }, async (request, reply) => {
+    // business logic
+    return successResponse(reply, HttpStatus.OK, { message: "…", data });
+  });
+};
+```
+
+### Response utility
+
+Always use the helpers in `@/utils/response.ts` — never call `reply.send()` directly in a route handler.
+
+```ts
+// Single resource
+successResponse(reply, HttpStatus.OK, { message: "Account fetched", data: accountData });
+
+// Paginated list
+paginatedResponse(reply, HttpStatus.OK, {
+  message: "Accounts fetched",
+  data: rows,
+  total, // total matching records
+  page, // current page (1-based)
+  limit, // page size
+  // totalPages is computed internally — do NOT pass it
+});
+```
+
+### Response envelope
+
+All responses follow a fixed shape:
+
+```ts
+// Success
+{ message: string; data: T }
+
+// Paginated success
+{ message: string; data: T[]; meta: { total, page, limit, totalPages } }
+
+// Error (handled by the error-handler plugin)
+{ error: string; code: string; message: string; details?: unknown }
+```
+
+### Error handling
+
+Throw from `@ingestly/shared/errors`; the error-handler plugin converts them to the correct HTTP status and envelope:
+
+```ts
+throw new NotFoundError("Account not found", { code: ErrorCode.NOT_FOUND });
+```
+
+### Path aliases
+
+`@/` maps to `src/` (configured in `tsconfig.json`). Always use `@/` for intra-app imports.
+
+---
+
+## Web App (`apps/web`)
+
+### Directory structure
+
+```
+src/
+  App.tsx               QueryClientProvider → AuthProvider → RouterProvider
+  main.tsx              React root mount
+  index.css             Tailwind v4 @theme tokens + base styles
+  routes/
+    index.tsx           createBrowserRouter — all top-level routes
+  features/             one directory per product domain
+    <feature>/
+      components/       feature-local React components
+      context/          React context + hook (e.g. AuthContext.tsx)
+      pages/            route-level page components
+      routes/           route guards (PrivateRoute, PublicRoute)
+  components/
+    ui/                 shared, feature-agnostic UI primitives (Button, Input, …)
+  lib/
+    axios.ts            Axios instance + interceptors
+    query.ts            QueryClient singleton
+    api/
+      index.ts          apiClient namespace export + re-exports from @ingestly/shared/schemas
+      auth.ts           auth resource module
+      accounts.ts       accounts resource module
+```
+
+### Feature directory rules
+
+- Each feature is self-contained: its components, context, pages, and routes all live under `features/<name>/`.
+- Cross-feature imports are allowed only for things in `src/components/ui/` and `src/lib/`.
+- Never import from one feature's internals into another feature.
+
+### Calling the API
+
+Always go through `apiClient` — never import the raw `api` Axios instance in a component or page.
+
+```ts
+import { apiClient } from "@/lib/api";
+
+// In a React Query hook:
+const { data } = useQuery({
+  queryKey: ["account", id],
+  queryFn: () => apiClient.accounts.me(id),
+});
+
+// Mutation:
+const mutation = useMutation({ mutationFn: apiClient.auth.login });
+```
+
+The `apiClient` namespace mirrors the API's resource structure:
+
+```
+apiClient.auth.login(credentials)
+apiClient.auth.register(credentials)
+apiClient.accounts.me(id)
+apiClient.accounts.update(id, body)
+apiClient.accounts.remove(id)
+apiClient.accounts.generateApiKey(id)
+```
+
+Add a new resource by creating `src/lib/api/<resource>.ts` and re-exporting it from `src/lib/api/index.ts`.
+
+### React Query defaults
+
+Configured in `src/lib/query.ts`:
+
+```ts
+{ staleTime: 60_000, retry: 1, refetchOnWindowFocus: false }
+```
+
+Do not override these per-query unless there is a specific reason.
+
+### Auth
+
+`AuthContext` (`features/auth/context/AuthContext.tsx`) manages the token in `localStorage`. Access it via `useAuth()`.
+
+Route guards:
+
+- `PrivateRoute` — redirects unauthenticated users to `/signin`.
+- `PublicRoute` — redirects authenticated users away from auth pages to `/dashboard`.
+
+### Path aliases
+
+`@/` maps to `src/`. Always use `@/` for intra-app imports, never relative paths that traverse upward (`../../`).
+
+### Styling
+
+Tailwind CSS v4 via `@tailwindcss/vite`. Design tokens are defined in `src/index.css` under `@theme {}`. Do not use inline styles or non-token values.
+
+---
+
+## Commits
+
+- **Small and focused** — one logical change per commit. Split by: deps first, then infrastructure, then feature code.
+- **Conventional commits format**: `<type>(<scope>): <subject>`
+  - Types: `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `perf`, `ci`
+  - Scope: the package or app name, e.g. `api`, `web`, `shared`, `db`
+  - Example: `feat(api): add paginated response utility`
+- **Subject**: one meaningful sentence, imperative mood, no period at the end.
+- Never squash work into one giant commit — commit as you finish each logical unit.
+
+---
+
+## TypeScript
+
+- `strict: true` everywhere.
+- Prefer `import type` for type-only imports.
+- No `any` — use `unknown` and narrow it.
+- Zod schema names match their TypeScript type name (e.g. `AccountData` schema → `AccountData` type).
