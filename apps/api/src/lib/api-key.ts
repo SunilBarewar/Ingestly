@@ -1,10 +1,15 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+
+import { Config } from "@/env.ts";
 
 const API_KEY_PREFIX = "sk_";
 
-/** SHA-256 is enough here: API keys are long random strings, not user-chosen passwords. */
+/**
+ * HMAC-SHA256 with a server-side pepper (never stored in the database), so a stolen
+ * `api_key_hash` column alone isn't enough to brute-force or replay a key.
+ */
 export function hashApiKey(apiKey: string): string {
-  return createHash("sha256").update(apiKey).digest("hex");
+  return createHmac("sha256", Config.API_KEY_PEPPER).update(apiKey).digest("hex");
 }
 
 /**
