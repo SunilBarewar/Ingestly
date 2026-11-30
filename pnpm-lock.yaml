@@ -38,6 +38,9 @@ importers:
       '@fastify/swagger':
         specifier: ^9.9.5
         version: 9.9.5
+      '@ingestly/clickhouse':
+        specifier: workspace:*
+        version: link:../../packages/clickhouse
       '@ingestly/db':
         specifier: workspace:*
         version: link:../../packages/db
