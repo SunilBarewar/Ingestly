@@ -9,4 +9,5 @@ export {
   ValidationError,
   TooManyRequestsError,
   InternalError,
+  ServiceUnavailableError,
 } from "./http-errors.ts";

@@ -57,3 +57,12 @@ export class InternalError extends AppError {
     });
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message = "Service unavailable", options: Options = {}) {
+    super(message, HttpStatus.SERVICE_UNAVAILABLE, {
+      code: ErrorCode.SERVICE_UNAVAILABLE,
+      ...options,
+    });
+  }
+}
