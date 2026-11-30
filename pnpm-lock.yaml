@@ -158,6 +158,9 @@ importers:
       '@clickhouse/client':
         specifier: ^1.25.0
         version: 1.25.0
+      '@ingestly/shared':
+        specifier: workspace:*
+        version: link:../shared
     devDependencies:
       '@types/node':
         specifier: ^26.6.6

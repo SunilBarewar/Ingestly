@@ -11,7 +11,8 @@
     "migrate": "tsx --env-file=.env src/migrate-cli.ts"
   },
   "dependencies": {
-    "@clickhouse/client": "^1.25.0"
+    "@clickhouse/client": "^1.25.0",
+    "@ingestly/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
