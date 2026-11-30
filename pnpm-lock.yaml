@@ -44,6 +44,9 @@ importers:
       '@ingestly/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@ingestly/kafka':
+        specifier: workspace:*
+        version: link:../../packages/kafka
       '@ingestly/shared':
         specifier: workspace:*
         version: link:../../packages/shared
