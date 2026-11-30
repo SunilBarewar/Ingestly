@@ -6,12 +6,14 @@ import { deleteAccountRoute } from "./delete-account.ts";
 import { generateAccountApiKey } from "./generate-api-key.ts";
 import { getAccount } from "./get-account.ts";
 import { login } from "./login.ts";
+import { logout } from "./logout.ts";
 import { updateAccountRoute } from "./update-account.ts";
 
-/** Signup and login: no token needed. */
+/** Signup, login, logout: no token needed. */
 export const accountPublicRoutes: FastifyPluginAsyncZod = async (app) => {
   app.register(createAccount);
   app.register(login);
+  app.register(logout);
 };
 
 /**

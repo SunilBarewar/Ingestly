@@ -3,8 +3,9 @@ import { ErrorCode, HttpStatus, UnauthorizedError } from "@ingestly/shared";
 import bcrypt from "bcrypt";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
+import { Config } from "@/env.ts";
 import { successResponse } from "@/utils/response.ts";
-import { signAccountToken } from "@/lib/jwt.ts";
+import { signAccountToken, TOKEN_TTL_SECONDS } from "@/lib/jwt.ts";
 import { ErrorResponse } from "@/schemas/error.ts";
 import { AuthResponse, CredentialsBody } from "./accounts-schemas.ts";
 
@@ -17,7 +18,7 @@ export const login: FastifyPluginAsyncZod = async (app) => {
     {
       schema: {
         tags: ["accounts"],
-        summary: "Log in and receive a JWT (valid for 7 days)",
+        summary: "Log in — sets an HTTP-only auth cookie (valid for 7 days)",
         body: CredentialsBody,
         response: {
           [HttpStatus.OK]: AuthResponse,
@@ -38,9 +39,17 @@ export const login: FastifyPluginAsyncZod = async (app) => {
 
       const token = await signAccountToken(account.id);
 
+      reply.setCookie("auth_token", token, {
+        httpOnly: true,
+        secure: Config.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/",
+        maxAge: TOKEN_TTL_SECONDS,
+      });
+
       return successResponse(reply, HttpStatus.OK, {
         message: "Logged in",
-        data: { email, token },
+        data: { email },
       });
     },
   );

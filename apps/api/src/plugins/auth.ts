@@ -6,21 +6,20 @@ import { verifyAccountToken } from "@/lib/jwt.ts";
 
 const BEARER_PREFIX = "Bearer ";
 
-/**
- * Verifies the `Authorization: Bearer <token>` header and returns the account id.
- * Throws UnauthorizedError (-> 401 via the global error handler) if the header is
- * missing/malformed or the token is invalid/expired.
- */
+/** Reads the JWT from the auth_token cookie, falling back to Authorization: Bearer. */
 async function getAccountId(request: FastifyRequest): Promise<string> {
+  const cookieToken = request.cookies?.auth_token;
   const header = request.headers.authorization;
 
-  if (!header?.startsWith(BEARER_PREFIX)) {
-    throw new UnauthorizedError("Missing or malformed Authorization header", {
+  const token =
+    cookieToken ??
+    (header?.startsWith(BEARER_PREFIX) ? header.slice(BEARER_PREFIX.length).trim() : null);
+
+  if (!token) {
+    throw new UnauthorizedError("Missing credentials", {
       code: ErrorCode.UNAUTHORIZED,
     });
   }
-
-  const token = header.slice(BEARER_PREFIX.length).trim();
 
   try {
     return await verifyAccountToken(token);

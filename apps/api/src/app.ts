@@ -1,3 +1,5 @@
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 
@@ -13,6 +15,13 @@ export function buildApp() {
   // Zod schemas on routes drive validation, serialization and the OpenAPI docs.
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+
+  app.register(cors, {
+    origin: Config.CORS_ORIGIN,
+    credentials: true,
+  });
+
+  app.register(cookie);
 
   registerErrorHandler(app);
   app.register(registerAuth);
