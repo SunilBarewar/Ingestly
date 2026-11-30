@@ -11,6 +11,7 @@
     "topics": "tsx --env-file=.env src/topics-cli.ts"
   },
   "dependencies": {
+    "@ingestly/shared": "workspace:*",
     "kafkajs": "^2.2.4"
   },
   "devDependencies": {
