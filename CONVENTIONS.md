@@ -9,7 +9,8 @@ apps/
   worker/     Background job processor
 packages/
   shared/     Shared Zod schemas, types, constants, error classes
-  db/         Drizzle ORM client, migrations, query helpers
+  db/         Drizzle ORM client, migrations, query helpers (Postgres)
+  clickhouse/ ClickHouse client, SQL migrations, event insert helpers
 ```
 
 Packages are referenced as workspace dependencies: `"@ingestly/shared": "workspace:*"`.
@@ -29,7 +30,11 @@ apps/worker/.env
 apps/worker/.env.example
 packages/db/.env          ← DATABASE_URL for drizzle-kit CLI
 packages/db/.env.example
+packages/clickhouse/.env  ← CLICKHOUSE_* for the migrate CLI
+packages/clickhouse/.env.example
 ```
+
+`@ingestly/clickhouse` reads `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` and `CLICKHOUSE_DB` straight from `process.env`. The API validates the same variables in `src/env.ts` so a bad config fails at startup.
 
 Scripts load env from the local path:
 
@@ -168,14 +173,73 @@ End clients send events with a **project API key**, not an account JWT. These ro
 - **Client payload:** `event`, `userId` (required), `timestamp` (optional, defaults to receive time), `properties` (optional, flat string/number/boolean/null, max 50 keys). The body schema is strict: a client-sent `eventId`, `tenantId` or `projectId` is rejected with 400.
 - **Server-assigned fields:** `buildIngestedEvent` (`lib/event.ts`) adds `eventId`, `tenantId` (the project's account), `projectId` and `receivedAt`, producing an `IngestedEvent`. These never come from the request body.
 - **Batches are all-or-nothing:** one invalid event rejects the whole request with a 400 whose `details` point at the event by index (e.g. `body/events/2/userId`).
-- **Status:** 202 means accepted for asynchronous processing. Events are validated and acknowledged only; nothing is stored or published to a stream yet.
+- **Storage:** after validation, `storeEvents` (`lib/event.ts`) writes the events to ClickHouse with `insertEvents` and only then returns 202. `eventId` is a server-generated UUID. A batch is written as a single insert.
+- **Storage failure is a 503:** if ClickHouse is unreachable or rejects the insert, `storeEvents` throws `ServiceUnavailableError` (code `SERVICE_UNAVAILABLE`). The client was NOT accepted and should retry; the API never answers 202 for an event it failed to store.
 - Validation errors are 400, matching the global error handler.
+- Writing to a stream (Kafka) with a consumer in `apps/worker` is planned; until then the API writes to ClickHouse directly.
 
 ### Path aliases
 
 `@/` maps to `src/` (configured in `tsconfig.json`). Always use `@/` for intra-app imports.
 
 ---
+
+## ClickHouse (`packages/clickhouse`)
+
+Holds the events, so it is the analytical store; Postgres keeps metadata (accounts, projects, API keys).
+
+### Rule
+
+**All ClickHouse access happens inside this package.** Other packages import purpose-named helpers (`insertEvents`, `pingClickHouse`, `runMigrations`, `closeClickHouse`) and never the raw client, which is intentionally not exported. Need a new query? Add a helper here. This mirrors `@ingestly/db`.
+
+### Layout
+
+```
+src/
+  index.ts        public API
+  client.ts       connectClickHouse(): builds a client from CLICKHOUSE_* env vars
+  instance.ts     shared lazy client (cached on globalThis) and closeClickHouse()
+  events.ts       insertEvents()
+  health.ts       pingClickHouse()
+  migrate.ts      runMigrations(): applies new migrations/*.sql and records them
+  migrate-cli.ts  entry point for `pnpm migrate`
+migrations/       numbered SQL files, applied in filename order
+```
+
+### Running it locally
+
+```
+docker compose up -d clickhouse     # HTTP on localhost:8123
+pnpm clickhouse:migrate             # from the repo root; applies pending migrations
+```
+
+The docker-compose service creates the `CLICKHOUSE_DB` database; the migration runner only creates tables inside it.
+
+### Migrations
+
+- Name files `NNNN_description.sql` (e.g. `0001_create_events.sql`). They run in filename order and each is recorded in the `schema_migrations` table, so re-running is a no-op.
+- **One statement per file**: ClickHouse's HTTP interface runs one statement per request.
+- Never edit an applied migration; add a new one.
+- Don't use `/docker-entrypoint-initdb.d`: it only runs on an empty data volume.
+
+### The `events` table
+
+| Column                                | Notes                                                            |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `event_id`, `tenant_id`, `project_id` | UUIDs; tenant is the owning account                              |
+| `event`                               | `LowCardinality(String)`                                         |
+| `user_id`                             | `String`                                                         |
+| `timestamp`, `received_at`            | `DateTime64(3, 'UTC')`; client time (or receive time) vs. server |
+| `properties`                          | `JSON`                                                           |
+
+- Engine `ReplacingMergeTree(received_at)`, `ORDER BY (project_id, event, timestamp, event_id)`. A redelivered event with the same `event_id` collapses during merges, but only **eventually**: use `FINAL` when an exact count matters.
+- `PARTITION BY toYYYYMM(received_at)`, not `timestamp`: clients can send any timestamp, and partitioning on it would let them create a partition per month of arbitrary history.
+- `properties` keeps value types, so numbers can be aggregated directly (`properties.amount::Float64`). `null` values are not stored: the key is simply absent.
+- `DateTime64` is only guaranteed correct for 1900–2299. The API does not restrict timestamps to that range.
+
+### Inserting events
+
+`insertEvents(events: IngestedEvent[])` uses ClickHouse **async inserts** with `wait_for_async_insert: 1`. The server batches small concurrent inserts into larger parts, and the call resolves only after the flush, so a failed write rejects instead of dropping the event. Don't insert one row at a time with plain inserts.
 
 ## Web App (`apps/web`)
 
