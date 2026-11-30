@@ -18,7 +18,7 @@ Packages are referenced as workspace dependencies: `"@ingestly/shared": "workspa
 
 ## Environment Variables
 
-Each app owns its own `.env` / `.env.example` at **its own root**, not at the monorepo root.
+Each app and package that needs env vars owns its own `.env` / `.env.example` at **its own root**, not at the monorepo root.
 
 ```
 apps/api/.env
@@ -27,6 +27,8 @@ apps/web/.env
 apps/web/.env.example
 apps/worker/.env
 apps/worker/.env.example
+packages/db/.env          ← DATABASE_URL for drizzle-kit CLI
+packages/db/.env.example
 ```
 
 Scripts load env from the local path:
