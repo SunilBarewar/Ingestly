@@ -1,12 +1,15 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc"],
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    "react/react-in-jsx-scope": "off"
+  },
   "env": {
-    "builtin": true
+    "builtin": true,
+    "browser": true
   },
   "ignorePatterns": ["node_modules", "dist", "coverage"]
 }
