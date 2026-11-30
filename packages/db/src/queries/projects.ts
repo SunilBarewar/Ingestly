@@ -32,6 +32,20 @@ export async function findProjectById(accountId: string, id: string): Promise<Pr
   return project;
 }
 
+/**
+ * Look a project up by the id embedded in its API key (unique-indexed), for ingestion auth.
+ * Not scoped to an account: the key itself identifies the project, and `accountId` on the
+ * returned row is the tenant. The caller must still verify the key against `apiKeyHash`.
+ */
+export async function findProjectByApiKeyId(apiKeyId: string): Promise<Project | undefined> {
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.apiKeyId, apiKeyId))
+    .limit(1);
+  return project;
+}
+
 export type UpdateProjectInput = Partial<Pick<NewProject, "name" | "description">>;
 
 /**
