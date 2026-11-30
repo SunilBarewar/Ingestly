@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from "react";
 
 import { apiClient } from "@/lib/api";
+import { queryClient } from "@/lib/query";
 
 interface AuthContextValue {
   isAuthenticated: boolean;
@@ -26,6 +27,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await apiClient.auth.logout();
     } finally {
+      // Cached queries belong to this account; don't show them to the next one who signs in.
+      queryClient.clear();
       sessionStorage.removeItem("authed");
       setIsAuthenticated(false);
     }
