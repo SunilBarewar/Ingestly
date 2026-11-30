@@ -18,11 +18,13 @@ export function registerApiDocs(app: FastifyInstance) {
       components: {
         securitySchemes: {
           bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+          apiKeyAuth: { type: "apiKey", in: "header", name: "x-api-key" },
         },
       },
       tags: [
         { name: "health", description: "Liveness and readiness checks" },
         { name: "accounts", description: "Account management" },
+        { name: "events", description: "Event ingestion" },
       ],
     },
     transform: jsonSchemaTransform,
