@@ -6,11 +6,12 @@
 apps/
   api/        Fastify REST API
   web/        React SPA
-  worker/     Background job processor
+  worker/     Kafka consumer that writes events to ClickHouse
 packages/
   shared/     Shared Zod schemas, types, constants, error classes
   db/         Drizzle ORM client, migrations, query helpers (Postgres)
   clickhouse/ ClickHouse client, SQL migrations, event insert helpers
+  kafka/      Kafka client, topics, event producer and consumer
 ```
 
 Packages are referenced as workspace dependencies: `"@ingestly/shared": "workspace:*"`.
@@ -32,9 +33,11 @@ packages/db/.env          ← DATABASE_URL for drizzle-kit CLI
 packages/db/.env.example
 packages/clickhouse/.env  ← CLICKHOUSE_* for the migrate CLI
 packages/clickhouse/.env.example
+packages/kafka/.env       ← KAFKA_* for the topics CLI
+packages/kafka/.env.example
 ```
 
-`@ingestly/clickhouse` reads `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` and `CLICKHOUSE_DB` straight from `process.env`. The API validates the same variables in `src/env.ts` so a bad config fails at startup.
+`@ingestly/clickhouse` reads `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` and `CLICKHOUSE_DB` straight from `process.env`. `@ingestly/kafka` reads `KAFKA_BROKERS` (comma-separated) and `KAFKA_CLIENT_ID` the same way. The API and the worker validate the variables they use in `src/env.ts` so a bad config fails at startup.
 
 Scripts load env from the local path:
 
@@ -173,10 +176,10 @@ End clients send events with a **project API key**, not an account JWT. These ro
 - **Client payload:** `event`, `userId` (required), `timestamp` (optional, defaults to receive time), `properties` (optional, flat string/number/boolean/null, max 50 keys). The body schema is strict: a client-sent `eventId`, `tenantId` or `projectId` is rejected with 400.
 - **Server-assigned fields:** `buildIngestedEvent` (`lib/event.ts`) adds `eventId`, `tenantId` (the project's account), `projectId` and `receivedAt`, producing an `IngestedEvent`. These never come from the request body.
 - **Batches are all-or-nothing:** one invalid event rejects the whole request with a 400 whose `details` point at the event by index (e.g. `body/events/2/userId`).
-- **Storage:** after validation, `storeEvents` (`lib/event.ts`) writes the events to ClickHouse with `insertEvents` and only then returns 202. `eventId` is a server-generated UUID. A batch is written as a single insert.
-- **Storage failure is a 503:** if ClickHouse is unreachable or rejects the insert, `storeEvents` throws `ServiceUnavailableError` (code `SERVICE_UNAVAILABLE`). The client was NOT accepted and should retry; the API never answers 202 for an event it failed to store.
+- **Queueing:** after validation, `publishEvents` (`lib/event.ts`) publishes the events to Kafka and only then returns 202. `eventId` is a server-generated UUID. A batch is one Kafka request.
+- **202 means queued, not stored.** The event is durable in Kafka (acks=all) but reaches ClickHouse a moment later, via the worker.
+- **Queue failure is a 503:** if Kafka is unreachable or doesn't acknowledge, `publishEvents` throws `ServiceUnavailableError` (code `SERVICE_UNAVAILABLE`). The client was NOT accepted and should retry; the API never answers 202 for an event it failed to queue. A retry after a 503 may create a duplicate, since the retried event gets a new `eventId`.
 - Validation errors are 400, matching the global error handler.
-- Writing to a stream (Kafka) with a consumer in `apps/worker` is planned; until then the API writes to ClickHouse directly.
 
 ### Path aliases
 
@@ -239,7 +242,59 @@ The docker-compose service creates the `CLICKHOUSE_DB` database; the migration r
 
 ### Inserting events
 
-`insertEvents(events: IngestedEvent[])` uses ClickHouse **async inserts** with `wait_for_async_insert: 1`. The server batches small concurrent inserts into larger parts, and the call resolves only after the flush, so a failed write rejects instead of dropping the event. Don't insert one row at a time with plain inserts.
+`insertEvents(events: IngestedEvent[])` is a plain batch insert and rejects on failure. Call it with large batches (the worker sends up to 1000), not one row at a time, since every insert creates a part.
+
+---
+
+## Kafka (`packages/kafka`)
+
+Events flow `API → Kafka → worker → ClickHouse`. The API never writes to ClickHouse for ingestion.
+
+### Rule
+
+**All Kafka access happens inside this package** (KafkaJS is not imported anywhere else). Other packages use `publishEvents`, `runEventsConsumer`, `ensureTopics` and `closeKafka`.
+
+### Layout
+
+```
+src/
+  index.ts        public API
+  client.ts       connectKafka(): builds a client from KAFKA_* env vars
+  instance.ts     shared lazy client (cached on globalThis)
+  topics.ts       Topics and TOPIC_DEFINITIONS (partitions, retention)
+  admin.ts        ensureTopics(): creates missing topics
+  topics-cli.ts   `pnpm kafka:topics`
+  producer.ts     publishEvents(), sendToDeadLetter(), closeKafka()
+  consumer.ts     runEventsConsumer()
+```
+
+### Local setup
+
+```
+docker compose up -d kafka kafka-ui   # broker on localhost:9092, UI on localhost:8088
+pnpm kafka:topics                     # from the repo root; auto topic creation is off, run once
+```
+
+### Topics
+
+- `ingestly.events`: 6 partitions, 7 day retention. Messages are `IngestedEvent` JSON keyed by `projectId:userId`, so one user's events stay ordered while a busy project still spreads over partitions.
+- `ingestly.events.dlq`: 1 partition, 30 day retention. Messages the worker can never process (bad JSON, failed schema), with `x-error` and `x-source-*` headers.
+- Partitions can only be increased later, and that remaps keys. `ensureTopics` never changes an existing topic.
+
+### Producer
+
+Idempotent, `acks=all`, one in-flight request. The client-level retry is short (about 1s total) so a broker outage turns into a fast 503, not a hung request.
+
+### Consumer and worker
+
+`apps/worker` runs `runEventsConsumer` (group `ingestly-clickhouse-writer`) with `insertEvents` as the handler.
+
+- **At-least-once.** Offsets are committed per chunk only after the handler succeeds, so a crash can re-deliver events and ClickHouse may get duplicates.
+- **Batching.** A fetch returns after 16 KB or 1s, and is handled in chunks of up to 1000 events.
+- **Handler errors retry forever** with backoff (500ms up to 15s) while heartbeating, so an outage shows up as consumer lag instead of lost events. A row ClickHouse permanently rejects will block its partition.
+- **Invalid messages go to the DLQ** and are skipped.
+- **Shutdown** (`SIGINT`/`SIGTERM`): `stop()` waits for the batch in flight, then Kafka and ClickHouse are closed.
+- The event schema is strict, so deploy the worker before an API that adds fields to `IngestedEvent`.
 
 ## Web App (`apps/web`)
 
