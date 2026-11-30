@@ -51,6 +51,35 @@ export async function publishEvents(events: IngestedEvent[]): Promise<void> {
   });
 }
 
+export type DeadLetter = {
+  key: Buffer | null;
+  /** The original message value, untouched, so it can be inspected or replayed. */
+  value: Buffer | null;
+  reason: string;
+  source: { topic: string; partition: number; offset: string };
+};
+
+/** Parks messages that can never be processed on the dead-letter topic, with why and where from. */
+export async function sendToDeadLetter(letters: DeadLetter[]): Promise<void> {
+  if (letters.length === 0) return;
+
+  const producer = await getProducer();
+  await producer.send({
+    topic: Topics.EVENTS_DLQ,
+    acks: -1,
+    messages: letters.map(({ key, value, reason, source }) => ({
+      key,
+      value,
+      headers: {
+        "x-error": reason,
+        "x-source-topic": source.topic,
+        "x-source-partition": String(source.partition),
+        "x-source-offset": source.offset,
+      },
+    })),
+  });
+}
+
 /** Disconnect the shared producer (graceful shutdown, tests). */
 export async function closeKafka(): Promise<void> {
   const pending = globalForProducer.__ingestlyKafkaProducer;
