@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import { db } from "../instance.ts";
 import { projects, type NewProject, type Project } from "../schema/index.ts";
@@ -14,8 +14,13 @@ export async function insertProject(input: InsertProjectInput): Promise<Project>
   return project!;
 }
 
+/** Oldest first, so an account's default project is always the first entry. */
 export async function listProjectsByAccount(accountId: string): Promise<Project[]> {
-  return db.select().from(projects).where(eq(projects.accountId, accountId));
+  return db
+    .select()
+    .from(projects)
+    .where(eq(projects.accountId, accountId))
+    .orderBy(asc(projects.createdAt));
 }
 
 export async function findProjectById(accountId: string, id: string): Promise<Project | undefined> {
