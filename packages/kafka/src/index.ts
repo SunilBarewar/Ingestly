@@ -4,3 +4,4 @@ export { getKafka } from "./instance.ts";
 export { ensureTopics } from "./admin.ts";
 export { Topics, TOPIC_DEFINITIONS } from "./topics.ts";
 export type { TopicDefinition, TopicName } from "./topics.ts";
+export { publishEvents, closeKafka } from "./producer.ts";

@@ -23,6 +23,9 @@ export function connectKafka(options: ConnectKafkaOptions = {}): Kafka {
     clientId: options.clientId ?? process.env.KAFKA_CLIENT_ID ?? "ingestly",
     brokers,
     logLevel: logLevel.WARN,
+    // Connecting and reconnecting retry with this, so an outage surfaces in about a second
+    // rather than ~10s (the API turns it into a 503). Consumers set their own `retry`.
+    retry: { initialRetryTime: 100, retries: 3, maxRetryTime: 2000 },
   });
 }
 
