@@ -1,7 +1,7 @@
 import { HttpStatus } from "@ingestly/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
-import { buildIngestedEvent } from "@/lib/event.ts";
+import { buildIngestedEvent, storeEvents } from "@/lib/event.ts";
 import { successResponse } from "@/utils/response.ts";
 import {
   BatchAcceptedResponse,
@@ -18,7 +18,7 @@ export const ingestBatch: FastifyPluginAsyncZod = async (app) => {
         tags: ["events"],
         summary: "Ingest a batch of events",
         description:
-          "Accepts 1 to 100 events in one request. The batch is all-or-nothing: if any event is invalid, none are accepted and the error details point at the offending event by index.",
+          "Stores 1 to 100 events in one request. The batch is all-or-nothing: if any event is invalid, none are stored and the error details point at the offending event by index. Returns 503 if storage is unavailable.",
         security,
         body: BatchEventsBody,
         response: { [HttpStatus.ACCEPTED]: BatchAcceptedResponse, ...ingestErrorResponses },
@@ -35,7 +35,7 @@ export const ingestBatch: FastifyPluginAsyncZod = async (app) => {
         }),
       );
 
-      // Publishing `events` to the stream is added in a later step; for now they are only validated and acknowledged.
+      await storeEvents(events);
 
       return successResponse(reply, HttpStatus.ACCEPTED, {
         message: "Batch accepted",

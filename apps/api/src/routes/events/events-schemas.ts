@@ -17,4 +17,5 @@ export const security = [{ apiKeyAuth: [] }];
 export const ingestErrorResponses = {
   [HttpStatus.BAD_REQUEST]: ErrorResponse,
   [HttpStatus.UNAUTHORIZED]: ErrorResponse,
+  [HttpStatus.SERVICE_UNAVAILABLE]: ErrorResponse,
 };
