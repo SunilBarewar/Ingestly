@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
+import { ingestBatch } from "./ingest-batch.ts";
 import { ingestEvent } from "./ingest-event.ts";
 
 /**
@@ -10,4 +11,5 @@ export const eventRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook("onRequest", app.authenticateApiKey);
 
   app.register(ingestEvent);
+  app.register(ingestBatch);
 };
