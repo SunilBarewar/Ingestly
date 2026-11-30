@@ -9,7 +9,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ingestly/shared": "workspace:*"
+    "@ingestly/clickhouse": "workspace:*",
+    "@ingestly/kafka": "workspace:*",
+    "@ingestly/shared": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
