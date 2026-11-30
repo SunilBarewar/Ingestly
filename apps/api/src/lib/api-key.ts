@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { Config } from "@/env.ts";
 
@@ -10,6 +10,21 @@ const API_KEY_PREFIX = "sk_";
  */
 export function hashApiKey(apiKey: string): string {
   return createHmac("sha256", Config.API_KEY_PEPPER).update(apiKey).digest("hex");
+}
+
+// `apiKeyId` is 8 random bytes hex-encoded; the secret is base64url (which may itself contain "_").
+const API_KEY_PATTERN = new RegExp(`^${API_KEY_PREFIX}([0-9a-f]{16})_[A-Za-z0-9_-]+$`);
+
+/** Extracts the `apiKeyId` embedded in a key, or null if the key is malformed. */
+export function parseApiKeyId(apiKey: string): string | null {
+  return API_KEY_PATTERN.exec(apiKey)?.[1] ?? null;
+}
+
+/** Constant-time comparison of a presented key against a stored hash. */
+export function verifyApiKey(apiKey: string, storedHash: string): boolean {
+  const presented = Buffer.from(hashApiKey(apiKey), "hex");
+  const stored = Buffer.from(storedHash, "hex");
+  return presented.length === stored.length && timingSafeEqual(presented, stored);
 }
 
 /**
