@@ -5,7 +5,6 @@ import { apiResponse } from "./response.ts";
 export const AccountData = z.object({
   id: z.uuid(),
   email: z.email(),
-  hasApiKey: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

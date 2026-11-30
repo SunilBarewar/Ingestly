@@ -3,7 +3,6 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
 import { createAccount } from "./create-account.ts";
 import { deleteAccountRoute } from "./delete-account.ts";
-import { generateAccountApiKey } from "./generate-api-key.ts";
 import { getAccount } from "./get-account.ts";
 import { login } from "./login.ts";
 import { logout } from "./logout.ts";
@@ -34,5 +33,4 @@ export const accountProtectedRoutes: FastifyPluginAsyncZod = async (app) => {
   app.register(getAccount);
   app.register(updateAccountRoute);
   app.register(deleteAccountRoute);
-  app.register(generateAccountApiKey);
 };

@@ -15,6 +15,13 @@
       "when": 1796019227344,
       "tag": "0001_aspiring_slipstream",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796019275808,
+      "tag": "0002_sticky_silhouette",
+      "breakpoints": true
     }
   ]
 }

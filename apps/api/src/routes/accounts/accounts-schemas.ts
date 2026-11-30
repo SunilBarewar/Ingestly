@@ -4,7 +4,6 @@ import {
   AckResponse,
   AccountData,
   AccountResponse,
-  ApiKeyResponse,
   AuthResponse,
   CredentialsBody,
   UpdateAccountBody,
@@ -17,7 +16,6 @@ export {
   AckResponse,
   AccountData,
   AccountResponse,
-  ApiKeyResponse,
   AuthResponse,
   CredentialsBody,
   UpdateAccountBody,
@@ -29,7 +27,6 @@ export function toAccountData(account: Account): AccountData {
   return {
     id: account.id,
     email: account.email,
-    hasApiKey: account.apiKeyHash !== null,
     createdAt: account.createdAt.toISOString(),
     updatedAt: account.updatedAt.toISOString(),
   };
