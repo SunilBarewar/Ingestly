@@ -9,7 +9,6 @@ export const CredentialsBody = z.object({
 
 export const AuthData = z.object({
   email: z.email(),
-  token: z.string(),
 });
 
 export const AuthResponse = apiResponse(AuthData);
