@@ -29,6 +29,31 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-xl: 18px;
+
+  /* Dialog / popover enter animations */
+  --animate-overlay-in: overlay-in 150ms ease-out;
+  --animate-dialog-in: dialog-in 150ms ease-out;
+  --animate-popover-in: popover-in 120ms ease-out;
+
+  @keyframes overlay-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+
+  @keyframes popover-in {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
 }
 
 *,
