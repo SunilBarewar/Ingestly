@@ -1,3 +1,4 @@
+import { closeClickHouse } from "@ingestly/clickhouse";
 import { closeDatabase } from "@ingestly/db";
 
 import { buildApp } from "@/app.ts";
@@ -9,6 +10,7 @@ async function shutdown(signal: string) {
   app.log.info({ signal }, "shutting down");
   await app.close();
   await closeDatabase();
+  await closeClickHouse();
   process.exit(0);
 }
 
