@@ -1,4 +1,4 @@
-import type { AuthResponse, CredentialsBody } from "@ingestly/shared/schemas";
+import type { AckResponse, AuthResponse, CredentialsBody } from "@ingestly/shared/schemas";
 
 import { api } from "@/lib/axios";
 
@@ -8,4 +8,6 @@ export const auth = {
 
   register: (data: CredentialsBody) =>
     api.post<AuthResponse>("/accounts", data).then((r) => r.data),
+
+  logout: () => api.post<AckResponse>("/accounts/logout").then((r) => r.data),
 };

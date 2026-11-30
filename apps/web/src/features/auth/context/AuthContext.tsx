@@ -1,33 +1,38 @@
 import { createContext, useContext, useState } from "react";
 
+import { apiClient } from "@/lib/api";
+
 interface AuthContextValue {
   isAuthenticated: boolean;
-  token: string | null;
-  signIn: (token: string) => void;
-  signOut: () => void;
+  signIn: () => void;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [token, setToken] = useState<string | null>(
-    () => localStorage.getItem("auth_token"),
+  // Seed from sessionStorage so a page refresh within a tab keeps the user signed in,
+  // while a new tab starts unauthenticated (until the cookie proves them on first request).
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(
+    () => sessionStorage.getItem("authed") === "1",
   );
 
-  function signIn(newToken: string) {
-    localStorage.setItem("auth_token", newToken);
-    setToken(newToken);
+  function signIn() {
+    sessionStorage.setItem("authed", "1");
+    setIsAuthenticated(true);
   }
 
-  function signOut() {
-    localStorage.removeItem("auth_token");
-    setToken(null);
+  async function signOut() {
+    try {
+      await apiClient.auth.logout();
+    } finally {
+      sessionStorage.removeItem("authed");
+      setIsAuthenticated(false);
+    }
   }
 
   return (
-    <AuthContext.Provider
-      value={{ isAuthenticated: token !== null, token, signIn, signOut }}
-    >
+    <AuthContext.Provider value={{ isAuthenticated, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );

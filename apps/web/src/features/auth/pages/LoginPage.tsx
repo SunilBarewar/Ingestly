@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { AuthLayout } from "@/features/auth/components/AuthLayout";
+import { apiClient } from "@/lib/api";
 
 export function LoginPage() {
   const { signIn } = useAuth();
@@ -12,16 +14,25 @@ export function LoginPage() {
   const location = useLocation();
   const from = (location.state as { from?: Location })?.from?.pathname ?? "/dashboard";
 
-  const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    // TODO: replace with real API call
-    setTimeout(() => {
-      signIn("stub-token");
+  const mutation = useMutation({
+    mutationFn: apiClient.auth.login,
+    onSuccess: () => {
+      signIn();
       navigate(from, { replace: true });
-    }, 1000);
+    },
+    onError: () => {
+      setErrorMsg("Invalid email or password");
+    },
+  });
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrorMsg(null);
+    mutation.mutate({ email, password });
   }
 
   return (
@@ -41,43 +52,23 @@ export function LoginPage() {
           type="email"
           placeholder="you@company.com"
           autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
         />
 
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="password"
-              className="text-sm font-medium text-stone-700"
-            >
-              Password
-            </label>
-          </div>
-          <input
-            id="password"
-            type="password"
-            placeholder="••••••••"
-            autoComplete="current-password"
-            required
-            className="h-10 w-full rounded-[var(--radius-md)] border border-stone-200 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400 outline-none transition-all duration-150 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15"
-          />
-        </div>
+        <Input
+          label="Password"
+          type="password"
+          placeholder="••••••••"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={errorMsg ?? undefined}
+          required
+        />
 
-        <div className="flex items-center gap-2.5 pt-1">
-          <input
-            id="remember"
-            type="checkbox"
-            className="size-4 rounded border-stone-300 accent-brand-600 cursor-pointer"
-          />
-          <label
-            htmlFor="remember"
-            className="text-sm text-stone-500 cursor-pointer select-none"
-          >
-            Keep me signed in
-          </label>
-        </div>
-
-        <Button type="submit" loading={loading} className="mt-1 w-full">
+        <Button type="submit" loading={mutation.isPending} className="mt-1 w-full">
           Sign in
         </Button>
       </form>

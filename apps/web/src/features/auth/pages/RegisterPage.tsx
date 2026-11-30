@@ -1,30 +1,35 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { AuthLayout } from "@/features/auth/components/AuthLayout";
+import { apiClient } from "@/lib/api";
 
 export function RegisterPage() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
 
   const mismatch = confirm.length > 0 && password !== confirm;
 
-  function handleSubmit(e: React.FormEvent) {
+  const mutation = useMutation({
+    mutationFn: apiClient.auth.register,
+    onSuccess: () => {
+      signIn();
+      navigate("/dashboard", { replace: true });
+    },
+  });
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (mismatch) return;
-    setLoading(true);
-    // TODO: replace with real API call
-    setTimeout(() => {
-      signIn("stub-token");
-      navigate("/dashboard", { replace: true });
-    }, 1000);
+    mutation.mutate({ email, password });
   }
 
   return (
@@ -44,6 +49,8 @@ export function RegisterPage() {
           type="email"
           placeholder="you@company.com"
           autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
         />
 
@@ -70,7 +77,7 @@ export function RegisterPage() {
         />
 
         <div className="pt-1">
-          <Button type="submit" loading={loading} className="w-full">
+          <Button type="submit" loading={mutation.isPending} disabled={mismatch} className="w-full">
             Create account
           </Button>
         </div>
