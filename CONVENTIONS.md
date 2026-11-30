@@ -61,7 +61,8 @@ All Zod schemas and their inferred TypeScript types live in `packages/shared/src
 packages/shared/src/schemas/
   response.ts   — apiResponse<T>(), paginatedResponse<T>(), AckResponse, PaginationMeta
   auth.ts       — CredentialsBody, AuthData, AuthResponse
-  accounts.ts   — AccountData, AccountResponse, UpdateAccountBody, ApiKeyData, ApiKeyResponse
+  accounts.ts   — AccountData, AccountResponse, UpdateAccountBody
+  projects.ts   — ProjectData, ProjectResponse, ProjectListResponse, CreateProjectBody, UpdateProjectBody, ApiKeyData, ApiKeyResponse
   error.ts      — ErrorResponse
   index.ts      — re-exports everything above
 ```
@@ -184,6 +185,7 @@ src/
       index.ts          apiClient namespace export + re-exports from @ingestly/shared/schemas
       auth.ts           auth resource module
       accounts.ts       accounts resource module
+      projects.ts       projects resource module
 ```
 
 ### Feature directory rules
@@ -217,7 +219,10 @@ apiClient.auth.register(credentials)
 apiClient.accounts.me(id)
 apiClient.accounts.update(id, body)
 apiClient.accounts.remove(id)
-apiClient.accounts.generateApiKey(id)
+apiClient.projects.list()
+apiClient.projects.create(body)
+apiClient.projects.update(id, body)
+apiClient.projects.generateApiKey(id)
 ```
 
 Add a new resource by creating `src/lib/api/<resource>.ts` and re-exporting it from `src/lib/api/index.ts`.
