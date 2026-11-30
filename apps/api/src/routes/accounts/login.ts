@@ -3,6 +3,7 @@ import { ErrorCode, HttpStatus, UnauthorizedError } from "@ingestly/shared";
 import bcrypt from "bcrypt";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
+import { successResponse } from "@/utils/response.ts";
 import { signAccountToken } from "@/lib/jwt.ts";
 import { ErrorResponse } from "@/schemas/error.ts";
 import { AuthResponse, CredentialsBody } from "./accounts-schemas.ts";
@@ -37,7 +38,10 @@ export const login: FastifyPluginAsyncZod = async (app) => {
 
       const token = await signAccountToken(account.id);
 
-      return reply.code(HttpStatus.OK).send({ message: "Logged in!", email, token });
+      return successResponse(reply, HttpStatus.OK, {
+        message: "Logged in",
+        data: { email, token },
+      });
     },
   );
 };

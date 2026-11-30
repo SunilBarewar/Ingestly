@@ -2,6 +2,7 @@ import { setAccountApiKeyHash } from "@ingestly/db";
 import { ErrorCode, HttpStatus, NotFoundError } from "@ingestly/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
+import { successResponse } from "@/utils/response.ts";
 import { generateApiKey } from "@/lib/api-key.ts";
 import { ApiKeyResponse, IdParams, protectedErrorResponses, security } from "./accounts-schemas.ts";
 
@@ -18,7 +19,7 @@ export const generateAccountApiKey: FastifyPluginAsyncZod = async (app) => {
         response: { [HttpStatus.OK]: ApiKeyResponse, ...protectedErrorResponses },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { apiKey, apiKeyHash } = generateApiKey();
 
       const updated = await setAccountApiKeyHash(request.params.id, apiKeyHash);
@@ -27,7 +28,10 @@ export const generateAccountApiKey: FastifyPluginAsyncZod = async (app) => {
         throw new NotFoundError("Account not found", { code: ErrorCode.NOT_FOUND });
       }
 
-      return { message: "Store this key now, it won't be shown again", apiKey };
+      return successResponse(reply, HttpStatus.OK, {
+        message: "Store this key now, it won't be shown again",
+        data: { apiKey },
+      });
     },
   );
 };

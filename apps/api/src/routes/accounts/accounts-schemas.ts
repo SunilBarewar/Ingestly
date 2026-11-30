@@ -1,34 +1,31 @@
 import type { Account } from "@ingestly/db";
 import { HttpStatus } from "@ingestly/shared";
+import {
+  AckResponse,
+  AccountData,
+  AccountResponse,
+  ApiKeyResponse,
+  AuthResponse,
+  CredentialsBody,
+  UpdateAccountBody,
+} from "@ingestly/shared/schemas";
 import { z } from "zod";
 
 import { ErrorResponse } from "@/schemas/error.ts";
 
-/** Body for both creating an account and logging in. */
-export const CredentialsBody = z.object({
-  email: z.email(),
-  password: z.string().min(8),
-});
-
-/** Response for both creating an account and logging in. */
-export const AuthResponse = z.object({
-  message: z.string(),
-  email: z.email(),
-  token: z.string(),
-});
+export {
+  AckResponse,
+  AccountData,
+  AccountResponse,
+  ApiKeyResponse,
+  AuthResponse,
+  CredentialsBody,
+  UpdateAccountBody,
+};
 
 export const IdParams = z.object({ id: z.uuid() });
 
-/** Never includes the password hash or API key hash. */
-export const AccountResponse = z.object({
-  id: z.uuid(),
-  email: z.email(),
-  hasApiKey: z.boolean(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-});
-
-export function toAccountResponse(account: Account): z.infer<typeof AccountResponse> {
+export function toAccountData(account: Account): AccountData {
   return {
     id: account.id,
     email: account.email,
@@ -37,22 +34,6 @@ export function toAccountResponse(account: Account): z.infer<typeof AccountRespo
     updatedAt: account.updatedAt.toISOString(),
   };
 }
-
-export const UpdateAccountBody = z
-  .object({
-    email: z.email().optional(),
-    password: z.string().min(8).optional(),
-  })
-  .refine((body) => body.email !== undefined || body.password !== undefined, {
-    message: "Provide at least one of: email, password",
-  });
-
-export const MessageResponse = z.object({ message: z.string() });
-
-export const ApiKeyResponse = z.object({
-  message: z.string(),
-  apiKey: z.string(),
-});
 
 /** Shown as a lock icon / "Authorize" box in the OpenAPI docs. */
 export const security = [{ bearerAuth: [] }];

@@ -1,11 +1,12 @@
 import { findAccountByEmail, insertAccount } from "@ingestly/db";
+import { ConflictError, ErrorCode, HttpStatus } from "@ingestly/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
+import { successResponse } from "@/utils/response.ts";
 import { signAccountToken } from "@/lib/jwt.ts";
 import { hashPassword } from "@/lib/password.ts";
 import { ErrorResponse } from "@/schemas/error.ts";
 import { AuthResponse, CredentialsBody } from "./accounts-schemas.ts";
-import { ConflictError, ErrorCode, HttpStatus } from "@ingestly/shared";
 
 export const createAccount: FastifyPluginAsyncZod = async (app) => {
   app.post(
@@ -32,11 +33,13 @@ export const createAccount: FastifyPluginAsyncZod = async (app) => {
       }
 
       const hashedPassword = await hashPassword(password);
-
       const account = await insertAccount({ email, password: hashedPassword });
       const token = await signAccountToken(account.id);
 
-      return reply.code(HttpStatus.OK).send({ message: "Account created!", email, token });
+      return successResponse(reply, HttpStatus.OK, {
+        message: "Account created",
+        data: { email, token },
+      });
     },
   );
 };

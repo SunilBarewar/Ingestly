@@ -2,6 +2,7 @@ import { updateAccount } from "@ingestly/db";
 import { ErrorCode, HttpStatus, NotFoundError } from "@ingestly/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
+import { successResponse } from "@/utils/response.ts";
 import { hashPassword } from "@/lib/password.ts";
 import { ErrorResponse } from "@/schemas/error.ts";
 import {
@@ -10,7 +11,7 @@ import {
   UpdateAccountBody,
   protectedErrorResponses,
   security,
-  toAccountResponse,
+  toAccountData,
 } from "./accounts-schemas.ts";
 
 export const updateAccountRoute: FastifyPluginAsyncZod = async (app) => {
@@ -31,7 +32,7 @@ export const updateAccountRoute: FastifyPluginAsyncZod = async (app) => {
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { email, password } = request.body;
 
       // A taken email throws a Postgres unique violation, which the error handler maps to a 409.
@@ -44,7 +45,10 @@ export const updateAccountRoute: FastifyPluginAsyncZod = async (app) => {
         throw new NotFoundError("Account not found", { code: ErrorCode.NOT_FOUND });
       }
 
-      return toAccountResponse(account);
+      return successResponse(reply, HttpStatus.OK, {
+        message: "Account updated",
+        data: toAccountData(account),
+      });
     },
   );
 };
