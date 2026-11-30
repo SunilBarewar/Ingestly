@@ -20,11 +20,6 @@ export const UpdateAccountBody = z
     message: "Provide at least one of: email, password",
   });
 
-export const ApiKeyData = z.object({ apiKey: z.string() });
-export const ApiKeyResponse = apiResponse(ApiKeyData);
-
 export type AccountData = z.infer<typeof AccountData>;
 export type AccountResponse = z.infer<typeof AccountResponse>;
 export type UpdateAccountBody = z.infer<typeof UpdateAccountBody>;
-export type ApiKeyData = z.infer<typeof ApiKeyData>;
-export type ApiKeyResponse = z.infer<typeof ApiKeyResponse>;
