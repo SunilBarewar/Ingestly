@@ -63,6 +63,7 @@ packages/shared/src/schemas/
   auth.ts       — CredentialsBody, AuthData, AuthResponse
   accounts.ts   — AccountData, AccountResponse, UpdateAccountBody
   projects.ts   — ProjectData, ProjectResponse, ProjectListResponse, CreateProjectBody, UpdateProjectBody, ApiKeyData, ApiKeyResponse
+  events.ts     — EventBody, BatchEventsBody, IngestedEvent, EventAcceptedResponse, BatchAcceptedResponse, MAX_BATCH_SIZE
   error.ts      — ErrorResponse
   index.ts      — re-exports everything above
 ```
@@ -85,8 +86,8 @@ src/
   server.ts         entry point — builds Fastify instance and starts listening
   app.ts            registers plugins and routes
   env.ts            validated env with Zod
-  lib/              pure utilities (jwt, password, api-key)
-  plugins/          Fastify plugins (auth guard, error handler, Scalar docs)
+  lib/              pure utilities (jwt, password, api-key, event)
+  plugins/          Fastify plugins (JWT auth, API-key auth, error handler, Scalar docs)
   routes/           one directory per resource
     <resource>/
       index.ts               registers all sub-routes for the resource
@@ -152,6 +153,23 @@ Throw from `@ingestly/shared/errors`; the error-handler plugin converts them to 
 ```ts
 throw new NotFoundError("Account not found", { code: ErrorCode.NOT_FOUND });
 ```
+
+### Event ingestion
+
+End clients send events with a **project API key**, not an account JWT. These routes live in `routes/events/`, are registered under `/v1/events` outside the JWT-protected scope, and attach `app.authenticateApiKey` as an `onRequest` hook.
+
+| Method | Path               | Body                      | Response                      |
+| ------ | ------------------ | ------------------------- | ----------------------------- |
+| POST   | `/v1/events`       | `EventBody`               | 202 `{ eventId, receivedAt }` |
+| POST   | `/v1/events/batch` | `BatchEventsBody` (1–100) | 202 `{ accepted, eventIds }`  |
+
+- **Auth:** `x-api-key: sk_<id>_<secret>`. `authenticateApiKey` parses the `apiKeyId`, loads the project (`findProjectByApiKeyId`), verifies the hash with a constant-time compare, then sets `request.projectId` and `request.accountId`. Missing, malformed, unknown and wrong keys all return the same 401.
+- **`request.accountId` is shared with the JWT plugin** (it is the tenant for ingestion), so `registerAuth` must be registered before `registerApiKeyAuth`.
+- **Client payload:** `event`, `userId` (required), `timestamp` (optional, defaults to receive time), `properties` (optional, flat string/number/boolean/null, max 50 keys). The body schema is strict: a client-sent `eventId`, `tenantId` or `projectId` is rejected with 400.
+- **Server-assigned fields:** `buildIngestedEvent` (`lib/event.ts`) adds `eventId`, `tenantId` (the project's account), `projectId` and `receivedAt`, producing an `IngestedEvent`. These never come from the request body.
+- **Batches are all-or-nothing:** one invalid event rejects the whole request with a 400 whose `details` point at the event by index (e.g. `body/events/2/userId`).
+- **Status:** 202 means accepted for asynchronous processing. Events are validated and acknowledged only; nothing is stored or published to a stream yet.
+- Validation errors are 400, matching the global error handler.
 
 ### Path aliases
 
