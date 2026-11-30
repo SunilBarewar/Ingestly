@@ -1,5 +1,6 @@
 import { closeClickHouse } from "@ingestly/clickhouse";
 import { closeDatabase } from "@ingestly/db";
+import { closeKafka } from "@ingestly/kafka";
 
 import { buildApp } from "@/app.ts";
 import { Config } from "@/env.ts";
@@ -10,6 +11,7 @@ async function shutdown(signal: string) {
   app.log.info({ signal }, "shutting down");
   await app.close();
   await closeDatabase();
+  await closeKafka();
   await closeClickHouse();
   process.exit(0);
 }

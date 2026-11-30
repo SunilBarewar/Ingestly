@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { insertEvents } from "@ingestly/clickhouse";
+import { publishEvents as publishToKafka } from "@ingestly/kafka";
 import { ErrorCode, ServiceUnavailableError } from "@ingestly/shared";
 import type { EventBody, IngestedEvent } from "@ingestly/shared/schemas";
 
@@ -28,14 +28,16 @@ export function buildIngestedEvent(
 }
 
 /**
- * Writes events to ClickHouse. A storage failure is surfaced as a 503 so the client knows the
- * events were NOT accepted and can retry, instead of being told 202 for events that were lost.
+ * Publishes events to Kafka; the worker writes them to ClickHouse from there. Resolves once Kafka
+ * has acknowledged them, so a 202 means the events are durably queued. A failure is surfaced as a
+ * 503 so the client knows the events were NOT accepted and can retry, instead of being told 202
+ * for events that were lost.
  */
-export async function storeEvents(events: IngestedEvent[]): Promise<void> {
+export async function publishEvents(events: IngestedEvent[]): Promise<void> {
   try {
-    await insertEvents(events);
+    await publishToKafka(events);
   } catch (cause) {
-    throw new ServiceUnavailableError("Event storage is unavailable, retry later", {
+    throw new ServiceUnavailableError("Event queue is unavailable, retry later", {
       code: ErrorCode.SERVICE_UNAVAILABLE,
       cause,
     });

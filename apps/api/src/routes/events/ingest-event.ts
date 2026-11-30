@@ -1,7 +1,7 @@
 import { HttpStatus } from "@ingestly/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
-import { buildIngestedEvent, storeEvents } from "@/lib/event.ts";
+import { buildIngestedEvent, publishEvents } from "@/lib/event.ts";
 import { successResponse } from "@/utils/response.ts";
 import {
   EventAcceptedResponse,
@@ -18,7 +18,7 @@ export const ingestEvent: FastifyPluginAsyncZod = async (app) => {
         tags: ["events"],
         summary: "Ingest a single event",
         description:
-          "Validates the event and stores it. The event id, tenant and project are assigned by the server. Returns 503 if storage is unavailable.",
+          "Validates the event and queues it for processing. The event id, tenant and project are assigned by the server. Returns 202 once the event is durably queued, or 503 if the queue is unavailable.",
         security,
         body: EventBody,
         response: { [HttpStatus.ACCEPTED]: EventAcceptedResponse, ...ingestErrorResponses },
@@ -32,7 +32,7 @@ export const ingestEvent: FastifyPluginAsyncZod = async (app) => {
         receivedAt,
       });
 
-      await storeEvents([event]);
+      await publishEvents([event]);
 
       return successResponse(reply, HttpStatus.ACCEPTED, {
         message: "Event accepted",
