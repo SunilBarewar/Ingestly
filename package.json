@@ -10,6 +10,7 @@
     "dev:web": "turbo dev --filter=@ingestly/web",
     "db:generate": "pnpm --filter @ingestly/db db:generate",
     "db:migrate": "pnpm --filter @ingestly/db db:migrate",
+    "clickhouse:migrate": "pnpm --filter @ingestly/clickhouse migrate",
     "lint": "oxlint",
     "test": "turbo test",
     "typecheck": "turbo typecheck",
