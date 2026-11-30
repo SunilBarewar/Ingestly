@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/cors": "^11.4.3",
     "@fastify/swagger": "^9.9.5",
     "@ingestly/db": "workspace:*",
     "@ingestly/shared": "workspace:*",
