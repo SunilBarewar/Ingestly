@@ -1,18 +1,24 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "../instance.ts";
-import { accounts, type Account, type NewAccount } from "../schema/index.ts";
+import { accounts, projects, type Account, type NewAccount } from "../schema/index.ts";
+
+const DEFAULT_PROJECT_NAME = "Default project";
 
 /** `password` must already be hashed, this package never hashes anything. */
 export type InsertAccountInput = Pick<NewAccount, "email" | "password">;
 
 /**
- * Insert a new account and return the created row.
+ * Insert a new account together with its default project (in one transaction,
+ * so an account never exists without a project) and return the created account.
  * Throws the Postgres unique violation (23505) if the email is taken.
  */
 export async function insertAccount(input: InsertAccountInput): Promise<Account> {
-  const [account] = await db.insert(accounts).values(input).returning();
-  return account!;
+  return db.transaction(async (tx) => {
+    const [account] = await tx.insert(accounts).values(input).returning();
+    await tx.insert(projects).values({ accountId: account!.id, name: DEFAULT_PROJECT_NAME });
+    return account!;
+  });
 }
 
 export async function findAccountByEmail(email: string): Promise<Account | undefined> {
