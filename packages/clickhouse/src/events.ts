@@ -30,13 +30,8 @@ function toEventRow(event: IngestedEvent): EventRow {
 }
 
 /**
- * Inserts events into ClickHouse. Rejects if the insert fails, so the caller can surface it.
- *
- * Uses async inserts: ClickHouse buffers small concurrent inserts server-side and flushes them
- * as larger parts, so one insert per request doesn't create a part per request. With
- * `wait_for_async_insert: 1` the call resolves only after the buffer is flushed, so a failed
- * write is an error here and not a silently dropped event (at the cost of up to the server's
- * async flush timeout in latency).
+ * Inserts events as one batch insert. Rejects if the insert fails, so the caller can retry.
+ * Callers should pass large batches (the worker sends up to 1000), since each insert creates a part.
  */
 export async function insertEvents(events: IngestedEvent[]): Promise<void> {
   if (events.length === 0) return;
@@ -45,9 +40,5 @@ export async function insertEvents(events: IngestedEvent[]): Promise<void> {
     table: EVENTS_TABLE,
     values: events.map(toEventRow),
     format: "JSONEachRow",
-    clickhouse_settings: {
-      async_insert: 1,
-      wait_for_async_insert: 1,
-    },
   });
 }
