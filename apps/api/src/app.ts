@@ -19,6 +19,8 @@ export function buildApp() {
   app.register(cors, {
     origin: Config.CORS_ORIGIN,
     credentials: true,
+    // The plugin only allows GET, HEAD and POST by default.
+    methods: ["GET", "HEAD", "POST", "PATCH", "DELETE"],
   });
 
   app.register(cookie);
