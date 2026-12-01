@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router-dom";
 
 import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
+import { ProjectOverviewPage } from "@/features/dashboard/pages/ProjectOverviewPage";
 import { ProjectPage } from "@/features/dashboard/pages/ProjectPage";
 import { LandingPage } from "@/features/landing/pages/LandingPage";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
@@ -24,7 +25,13 @@ export const router = createBrowserRouter([
     element: <PrivateRoute />,
     children: [
       { path: "/dashboard", element: <DashboardPage /> },
-      { path: "/project/:projectId", element: <ProjectPage /> },
+      {
+        path: "/project/:projectId",
+        element: <ProjectPage />,
+        children: [
+          { index: true, element: <ProjectOverviewPage /> },
+        ],
+      },
     ],
   },
 ]);

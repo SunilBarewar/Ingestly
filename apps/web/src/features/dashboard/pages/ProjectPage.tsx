@@ -1,10 +1,16 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, Outlet, useParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/Button";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { PageMessage } from "@/features/dashboard/components/PageMessage";
 import { PageSpinner } from "@/features/dashboard/components/PageSpinner";
 import { useProjects } from "@/features/dashboard/hooks/useProjects";
+import type { ProjectData } from "@/lib/api";
+
+/** What the pages nested under a project receive through `useOutletContext`. */
+export interface ProjectOutletContext {
+  project: ProjectData;
+}
 
 export function ProjectPage() {
   const { projectId } = useParams();
@@ -14,7 +20,10 @@ export function ProjectPage() {
 
   if (isError) {
     return (
-      <PageMessage title="Couldn't load your projects" description="Check your connection and retry.">
+      <PageMessage
+        title="Couldn't load your projects"
+        description="Check your connection and retry."
+      >
         <Button onClick={() => refetch()}>Retry</Button>
       </PageMessage>
     );
@@ -42,10 +51,7 @@ export function ProjectPage() {
     <div className="flex flex-1 flex-col">
       <DashboardHeader project={project} projects={projects} />
       <main className="flex-1 p-6">
-        <h1 className="text-xl font-semibold tracking-tight text-stone-900">{project.name}</h1>
-        {project.description && (
-          <p className="mt-1 text-sm text-stone-500">{project.description}</p>
-        )}
+        <Outlet context={{ project } satisfies ProjectOutletContext} />
       </main>
     </div>
   );

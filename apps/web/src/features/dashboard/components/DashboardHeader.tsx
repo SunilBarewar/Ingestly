@@ -6,6 +6,7 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 import type { ProjectData } from "@/lib/api";
 import { ApiKeyDialog } from "./ApiKeyDialog";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import { ProjectTabs } from "./ProjectTabs";
 
 interface DashboardHeaderProps {
   project: ProjectData;
@@ -18,7 +19,10 @@ export function DashboardHeader({ project, projects }: DashboardHeaderProps) {
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-stone-200 bg-white px-4">
-      <ProjectSwitcher project={project} projects={projects} />
+      <div className="flex items-center gap-4">
+        <ProjectSwitcher project={project} projects={projects} />
+        <ProjectTabs projectId={project.id} />
+      </div>
 
       <div className="flex items-center gap-1.5">
         <Button variant="outline" size="sm" onClick={() => setApiKeyOpen(true)}>
