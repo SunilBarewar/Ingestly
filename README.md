@@ -1,66 +1,172 @@
-# Ingestly — High-Throughput Event Ingestion Platform
+# Ingestly
 
-## What is Ingestly?
+Ingestly is a production-style event ingestion and analytics platform built with TypeScript, Fastify, Kafka, ClickHouse, PostgreSQL and React.
 
-Ingestly is a distributed, high-throughput event ingestion platform designed to collect, process, store, and query large volumes of application events in a reliable and scalable manner.
+It demonstrates backend patterns that show up in real data infrastructure: API key authentication, asynchronous ingestion through Kafka, batched consumers, at-least-once delivery, retries with backoff, dead-letter handling, multi-tenant isolation, cursor-based pagination, analytical queries in ClickHouse, health checks, OpenAPI docs, load testing, and local infrastructure with Docker Compose.
 
-The platform allows applications and services to send events such as user signups, product views, purchases, payments, clicks, and other business activities through a simple HTTP API.
+## Flow
 
-Instead of processing and storing every event synchronously, Ingestly uses an asynchronous, event-driven architecture to handle incoming traffic efficiently.
+```mermaid
+flowchart LR
+    Client["Client apps"] -- "POST /v1/events<br/>x-api-key" --> API["Fastify API"]
+    API -- "validate, then publish" --> Kafka[("Kafka<br/>ingestly.events")]
+    Kafka --> Worker["Worker<br/>batch consumer"]
+    Worker -- "batch insert" --> CH[("ClickHouse")]
+    Worker -. "invalid messages" .-> DLQ[("Kafka<br/>dead-letter topic")]
 
-The goal is to build a simplified version of the ingestion infrastructure behind platforms like Mixpanel, Segment, and Amplitude, focusing primarily on backend engineering, distributed systems, and data processing rather than building a full-fledged analytics product.
+    Web["React dashboard"] -- "JWT" --> API
+    API -- "events and stats" --> CH
+    API -- "accounts, projects, API keys" --> PG[("PostgreSQL")]
+```
 
-## What are we building?
+1. A client posts an event (or a batch of up to 100) with a project API key.
+2. The API validates it, adds the server-side fields (event ID, account, project, receive time) and publishes it to Kafka. It answers `202 Accepted`, which means the event is queued, not yet stored.
+3. The worker consumes events in batches and inserts them into ClickHouse. Messages that can never be processed go to a dead-letter topic.
+4. The dashboard reads stats and events from the API, which queries ClickHouse. PostgreSQL holds accounts, projects and API keys.
 
-We are building an end-to-end event ingestion pipeline with four major responsibilities:
+## Features
 
-1. **Event Ingestion:** Provide HTTP APIs that allow applications to submit individual events or batches of events. Handle authentication, multi-tenancy, validation, payload limits, and rate limiting.
+- **Event ingestion API:** single and batch endpoints (up to 100 events per request), authenticated with a per-project API key.
+- **Reliable queueing:** Kafka with `acks=all` and an idempotent producer, so an accepted event is durable. If Kafka is down the API returns `503` instead of accepting events it cannot keep.
+- **Batched, fault-tolerant worker:** at-least-once delivery, batched ClickHouse inserts, automatic retry with backoff, and a dead-letter topic for invalid messages.
+- **Multi-tenant:** every query is scoped to the account and project, and ownership is checked before any read.
+- **Dashboard:** total events, unique users, events per minute, an events-over-time chart, and top events and users, for 1 hour to 30 days.
+- **Events explorer:** a filterable, paginated table of raw events with a detail view and optional auto-refresh.
+- **Accounts and projects:** sign up, log in, manage projects, and generate or rotate API keys.
+- **API docs and health checks:** interactive OpenAPI docs at `/docs`, plus `/health` and `/health/ready` (checks Postgres, ClickHouse and Kafka).
+- **Load testing:** an autocannon script to measure ingestion throughput and latency.
 
-2. **Event Streaming and Processing:** Use Apache Kafka as the distributed messaging layer to buffer incoming events and decouple ingestion from downstream processing. Build independent consumers that process events asynchronously, handle failures, retry transient errors, and manage duplicate deliveries.
+## Tech stack
 
-3. **Event Storage:** Use ClickHouse as the analytical storage engine to efficiently store and query large volumes of event data. PostgreSQL will store platform metadata such as tenants, projects, API keys, and event schemas.
+| Area      | Technology                                                        |
+| --------- | ----------------------------------------------------------------- |
+| Language  | TypeScript (Node.js), pnpm workspaces, Turborepo                  |
+| API       | Fastify, Zod (validation and OpenAPI), JWT auth                   |
+| Streaming | Apache Kafka (KRaft), KafkaJS, Kafka UI                           |
+| Storage   | ClickHouse (events), PostgreSQL with Drizzle ORM (metadata)       |
+| Web       | React, Vite, Tailwind CSS, TanStack Query, React Router, Recharts |
+| Tooling   | Docker Compose, oxlint, oxfmt, autocannon                         |
 
-4. **Event Querying and Analytics:** Expose APIs that allow tenants to query their ingested events, retrieve event counts, analyze trends over time, and break down events by their properties.
+## Run it locally
 
-## High-Level Architecture
+**Requirements:** Node.js 20+, pnpm 10+ and Docker.
 
-The expected data flow looks like this:
+**1. Install dependencies**
 
-Client Applications → Ingestion API → Validation → Kafka → Consumer Workers → ClickHouse → Query APIs
+```bash
+pnpm install
+```
 
-PostgreSQL manages tenant information, project configurations, API keys, and other metadata.
+**2. Start the infrastructure** (Postgres, ClickHouse, Kafka, Kafka UI and Redis)
 
-## Core Engineering Challenges
+```bash
+docker compose up -d
+```
 
-The primary objective is to explore and solve real-world backend engineering problems, including:
+| Service    | Address               |
+| ---------- | --------------------- |
+| PostgreSQL | `localhost:5433`      |
+| ClickHouse | `localhost:8123`      |
+| Kafka      | `localhost:9092`      |
+| Kafka UI   | http://localhost:8088 |
+| Redis      | `localhost:6380`      |
 
-- High-throughput HTTP ingestion and efficient batch processing.
-- Kafka partitioning, consumer groups, and horizontal scalability.
-- Backpressure and consumer lag management.
-- Reliable event processing and at-least-once delivery.
-- Idempotency and duplicate event handling.
-- Efficient batch inserts and analytical queries in ClickHouse.
-- Multi-tenant isolation, rate limiting, and resource management.
-- Fault tolerance, retries, and dead-letter queues.
-- Performance benchmarking and infrastructure observability.
+**3. Create the env files.** Each app and package has an `.env.example` with working local defaults:
 
-## Technology Stack
+```bash
+for dir in apps/api apps/worker apps/web packages/db packages/clickhouse packages/kafka; do
+  cp -n "$dir/.env.example" "$dir/.env"
+done
+```
 
-- **Runtime:** Node.js, TypeScript
-- **Framework:** Fastify
-- **Messaging:** Apache Kafka, KafkaJS
-- **Metadata Database:** PostgreSQL
-- **Analytical Database:** ClickHouse
-- **Infrastructure:** Docker, AWS EC2
-- **Load Testing:** k6
-- **Monitoring:** Prometheus
+In `apps/api/.env`, replace `JWT_SECRET` and `API_KEY_PEPPER` with your own random strings of at least 32 characters.
 
-## Project Goals
+**4. Prepare the databases and topics** (once)
 
-Ingestly is primarily a backend engineering and learning project. It is not intended to be a complete commercial analytics SaaS.
+```bash
+pnpm db:migrate           # Postgres tables
+pnpm clickhouse:migrate   # ClickHouse events table
+pnpm kafka:topics         # Kafka topics (auto-creation is off)
+```
 
-The goal is to progressively build and benchmark a distributed ingestion system, understand its bottlenecks, experiment with scaling strategies, and document the engineering decisions behind it.
+**5. Start the apps.** Either everything at once, or in separate terminals:
 
-We will start with a working ingestion pipeline and gradually optimize it to handle thousands of events per second, measuring throughput, latency, consumer lag, storage performance, and system resource utilization.
+```bash
+pnpm dev                  # API, worker and web together
 
-**The ultimate objective is to understand how production-grade event ingestion infrastructure works and gain practical experience designing, building, scaling, and operating high-throughput distributed backend systems.**
+pnpm dev:api              # http://localhost:8000
+pnpm dev:worker           # consumes Kafka, writes ClickHouse
+pnpm dev:web              # http://localhost:5173
+```
+
+The worker must be running, or events only pile up in Kafka.
+
+## Using it
+
+**1. Sign up and open a project.** Go to http://localhost:5173, create an account and log in. A default project is created for you.
+
+**2. Generate an API key.** Click **API key** in the header and generate one. It is shown only once, so copy it. Rotating a key stops the old one working immediately.
+
+**3. Send events.** Use the key in the `x-api-key` header:
+
+```bash
+# one event
+curl -X POST http://localhost:8000/v1/events \
+  -H "x-api-key: YOUR_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"event": "signup", "userId": "user_42", "properties": {"plan": "pro"}}'
+
+# a batch (1 to 100 events)
+curl -X POST http://localhost:8000/v1/events/batch \
+  -H "x-api-key: YOUR_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"events": [
+        {"event": "page_view", "userId": "user_42"},
+        {"event": "purchase", "userId": "user_43", "properties": {"amount": 49.9}}
+      ]}'
+```
+
+An event has a required `event` name and `userId`, and optional `timestamp` (ISO 8601, defaults to receive time) and `properties` (flat key/value pairs, up to 50). A successful call returns `202`.
+
+**4. See the results.** A second or two later, events appear in the project:
+
+- **Overview:** stat cards, the events-over-time chart, and top events and users. Pick a time range at the top, and click a top-list row to jump to the matching events.
+- **Events:** the raw events. Filter by time range, event name or user ID and press **Apply**, click a row for the full JSON, and turn on **Auto-refresh** to watch new events arrive.
+
+**5. Explore the API.** Interactive docs are at http://localhost:8000/docs, and readiness at http://localhost:8000/health/ready.
+
+**Watch the pipeline.** Open Kafka UI at http://localhost:8088 to see the `ingestly.events` topic, its messages, and the consumer lag of the `ingestly-clickhouse-writer` group.
+
+## Load testing
+
+```bash
+cp apps/load-test/.env.example apps/load-test/.env   # then set LOAD_API_KEY
+pnpm load-test -c 50 -d 30 -b 100                     # 50 connections, 30s, batches of 100
+```
+
+See [apps/load-test](apps/load-test/README.md) for all options and how to read the results.
+
+## Project structure
+
+```
+apps/
+  api/          Fastify REST API (auth, projects, ingestion, events and dashboard queries)
+  worker/       Kafka consumer that writes events to ClickHouse
+  web/          React dashboard
+  load-test/    autocannon load-testing script
+packages/
+  shared/       Zod schemas, types and error classes shared by every app
+  db/           PostgreSQL client, migrations and queries (Drizzle)
+  clickhouse/   ClickHouse client, migrations, insert and query helpers
+  kafka/        Kafka client, topics, event producer and consumer
+```
+
+Each datastore is only accessed inside its own package. Code style, patterns and design decisions are documented in [CONVENTIONS.md](CONVENTIONS.md).
+
+## Useful commands
+
+```bash
+pnpm typecheck    # type-check every workspace
+pnpm lint         # oxlint
+pnpm fmt          # format with oxfmt
+```

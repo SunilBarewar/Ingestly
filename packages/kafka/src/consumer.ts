@@ -137,6 +137,7 @@ export async function runEventsConsumer(
 
       resolveOffset(chunk[chunk.length - 1]!.offset);
       await heartbeat();
+      console.log("Processed batch", events.length);
     }
   }
 
