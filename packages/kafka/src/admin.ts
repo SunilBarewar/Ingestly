@@ -27,3 +27,14 @@ export async function ensureTopics(): Promise<{ created: string[]; existing: str
     await admin.disconnect();
   }
 }
+
+/** Resolves if the broker answers a metadata request, rejects otherwise. */
+export async function pingKafka(): Promise<void> {
+  const admin = getKafka().admin();
+  await admin.connect();
+  try {
+    await admin.describeCluster();
+  } finally {
+    await admin.disconnect();
+  }
+}
