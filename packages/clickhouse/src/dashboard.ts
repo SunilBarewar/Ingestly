@@ -102,7 +102,7 @@ export async function getTopUsers(window: DashboardWindow, limit: number): Promi
     FROM ${EVENTS_TABLE}
     WHERE ${WINDOW_WHERE}
     GROUP BY user_id
-    ORDER_BY count DESC, user_id
+    ORDER BY count DESC, user_id
     LIMIT {limit:UInt32}
     `,
     { ...windowParams(window), limit },
