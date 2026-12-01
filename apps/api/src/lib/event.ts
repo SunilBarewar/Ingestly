@@ -37,6 +37,7 @@ export async function publishEvents(events: IngestedEvent[]): Promise<void> {
   try {
     await publishToKafka(events);
   } catch (cause) {
+    console.log(cause);
     throw new ServiceUnavailableError("Event queue is unavailable, retry later", {
       code: ErrorCode.SERVICE_UNAVAILABLE,
       cause,
