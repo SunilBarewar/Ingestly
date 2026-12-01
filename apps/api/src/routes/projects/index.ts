@@ -4,6 +4,7 @@ import { createProject } from "./create-project.ts";
 import { deleteProjectRoute } from "./delete-project.ts";
 import { generateProjectApiKey } from "./generate-project-api-key.ts";
 import { getProject } from "./get-project.ts";
+import { getProjectDashboard } from "./get-project-dashboard.ts";
 import { listProjectEvents } from "./list-project-events.ts";
 import { listProjects } from "./list-projects.ts";
 import { updateProjectRoute } from "./update-project.ts";
@@ -16,6 +17,7 @@ export const projectRoutes: FastifyPluginAsyncZod = async (app) => {
   app.register(createProject);
   app.register(listProjects);
   app.register(listProjectEvents);
+  app.register(getProjectDashboard);
   app.register(getProject);
   app.register(updateProjectRoute);
   app.register(deleteProjectRoute);
