@@ -94,7 +94,7 @@ src/
   server.ts         entry point — builds Fastify instance and starts listening
   app.ts            registers plugins and routes
   env.ts            validated env with Zod
-  lib/              pure utilities (jwt, password, api-key, event)
+  lib/              pure utilities (jwt, password, api-key, event, time-range)
   plugins/          Fastify plugins (JWT auth, API-key auth, error handler, Scalar docs)
   routes/           one directory per resource
     <resource>/
@@ -181,6 +181,21 @@ End clients send events with a **project API key**, not an account JWT. These ro
 - **Queue failure is a 503:** if Kafka is unreachable or doesn't acknowledge, `publishEvents` throws `ServiceUnavailableError` (code `SERVICE_UNAVAILABLE`). The client was NOT accepted and should retry; the API never answers 202 for an event it failed to queue. A retry after a 503 may create a duplicate, since the retried event gets a new `eventId`.
 - Validation errors are 400, matching the global error handler.
 
+### Reading events back
+
+Account-scoped routes under `/projects/:id` that read from ClickHouse. They are JWT-protected like the other project routes.
+
+| Method | Path                      | Query                                         | Response                       |
+| ------ | ------------------------- | --------------------------------------------- | ------------------------------ |
+| GET    | `/projects/:id/events`    | `range`, `event`, `userId`, `cursor`, `limit` | 200 `{ events, nextCursor }`   |
+| GET    | `/projects/:id/dashboard` | `range`                                       | 200 `{ stats, timeseries, … }` |
+
+- **Ownership first.** ClickHouse has no notion of accounts, so each route checks the project belongs to the caller with `findProjectById(accountId, id)` (404 otherwise) and then passes `tenantId` and `projectId` to the helper. Never query ClickHouse for a project without this check.
+- **Time ranges.** `range` is one of `1h`, `24h`, `7d`, `30d` (default `24h`). `resolveTimeRange` in `lib/time-range.ts` turns it into a window ending now, and `bucketFor` picks the chart granularity (minute, hour or day). Windows are on `received_at`, not the client's `timestamp`.
+- **Events list.** Newest first, paginated with an opaque cursor (`nextCursor` is null on the last page; default 50, max 200). An invalid cursor is a 400.
+- **Dashboard.** One response with `stats` (total events, unique users), `timeseries` (`bucket` and `points`, empty buckets zero-filled), `topEvents` and `topUsers` (top 5). It is one endpoint because it is a fixed set of cheap aggregates for one project and range; split a section into its own route only if it gets slow or needs its own filters.
+- Schemas for both live in `@ingestly/shared` (`ListEventsQuery`, `DashboardData`, …) so the web app shares the types.
+
 ### Path aliases
 
 `@/` maps to `src/` (configured in `tsconfig.json`). Always use `@/` for intra-app imports.
@@ -193,7 +208,7 @@ Holds the events, so it is the analytical store; Postgres keeps metadata (accoun
 
 ### Rule
 
-**All ClickHouse access happens inside this package.** Other packages import purpose-named helpers (`insertEvents`, `pingClickHouse`, `runMigrations`, `closeClickHouse`) and never the raw client, which is intentionally not exported. Need a new query? Add a helper here. This mirrors `@ingestly/db`.
+**All ClickHouse access happens inside this package.** Other packages import purpose-named helpers (`insertEvents`, `listEvents`, `getStats`, `pingClickHouse`, `runMigrations`, `closeClickHouse`) and never the raw client, which is intentionally not exported. Need a new query? Add a helper here. This mirrors `@ingestly/db`.
 
 ### Layout
 
@@ -202,7 +217,8 @@ src/
   index.ts        public API
   client.ts       connectClickHouse(): builds a client from CLICKHOUSE_* env vars
   instance.ts     shared lazy client (cached on globalThis) and closeClickHouse()
-  events.ts       insertEvents()
+  events.ts       insertEvents(), listEvents()
+  dashboard.ts    getStats(), getTimeseries(), getTopEvents(), getTopUsers()
   health.ts       pingClickHouse()
   migrate.ts      runMigrations(): applies new migrations/*.sql and records them
   migrate-cli.ts  entry point for `pnpm migrate`
@@ -243,6 +259,16 @@ The docker-compose service creates the `CLICKHOUSE_DB` database; the migration r
 ### Inserting events
 
 `insertEvents(events: IngestedEvent[])` is a plain batch insert and rejects on failure. Call it with large batches (the worker sends up to 1000), not one row at a time, since every insert creates a part.
+
+### Querying events
+
+Every query is scoped by `tenant_id` and `project_id` and a `received_at` window, and takes its values as `query_params` (`{name:Type}` placeholders), never by string interpolation. Only fixed SQL fragments, such as the interval units in `dashboard.ts`, are joined into the text.
+
+- **`listEvents`** pages with a keyset cursor on `(received_at, event_id)` (base64url JSON, opaque to clients) and fetches `limit + 1` rows to know whether another page exists. Offsets are avoided because they get slower with depth and shift as events arrive. Invalid cursors throw `InvalidCursorError`.
+- **The dashboard helpers** return plain numbers (ClickHouse sends 64-bit counts as strings) and `getTimeseries` uses `WITH FILL` so empty buckets are zero. Its fill bounds must be `DateTime`, because `toStartOfInterval` returns `DateTime`, not `DateTime64`.
+- Date columns are returned as ISO 8601 strings (`date_time_output_format: "iso"`), which match the shared schemas.
+- The table is ordered by `(project_id, event, timestamp, event_id)`, so listing by `received_at` prunes by partition and project but sorts the matching rows. If that gets slow on a large project, add a projection ordered by `received_at`.
+- Redelivered events can appear twice until ClickHouse merges them. `FINAL` is not used because it is slow.
 
 ---
 
@@ -311,6 +337,7 @@ src/
     <feature>/
       components/       feature-local React components
       context/          React context + hook (e.g. AuthContext.tsx)
+      hooks/            React Query hooks (e.g. useProjects, useProjectEvents)
       pages/            route-level page components
       routes/           route guards (PrivateRoute, PublicRoute)
   components/
@@ -360,9 +387,25 @@ apiClient.projects.list()
 apiClient.projects.create(body)
 apiClient.projects.update(id, body)
 apiClient.projects.generateApiKey(id)
+apiClient.projects.dashboard(id, { range })
+apiClient.projects.listEvents(id, { range, event, userId, cursor, limit })
 ```
 
 Add a new resource by creating `src/lib/api/<resource>.ts` and re-exporting it from `src/lib/api/index.ts`.
+
+### Project pages
+
+`/project/:projectId` is a layout (`ProjectPage`): it loads the projects, renders the header (project switcher and the Overview / Events tabs) and an `<Outlet>`. Nested pages get the project through `useOutletContext<ProjectOutletContext>()` and never refetch it.
+
+| Route                 | Page                  | What it shows                                                                            |
+| --------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
+| `/project/:id`        | `ProjectOverviewPage` | Range picker, stat cards, events-over-time chart (Recharts), top events and users        |
+| `/project/:id/events` | `EventsPage`          | Filterable, paginated table of raw events with a detail dialog and optional auto-refresh |
+
+- **State lives in the URL.** `?range=` on both pages and `?event=` / `?user=` on the events page, so views can be shared and the dashboard's top-list rows can link to a pre-filtered events page. Defaults (`24h`, no filters) are left out of the URL.
+- **Events filters apply on a button**, not as you type, so typing never fires requests. Pressing Apply with unchanged filters acts as a refresh. The dashboard's range picker applies immediately because it is a single control.
+- **Pagination** uses `useInfiniteQuery` with the API's `nextCursor`. **Auto-refresh** is a switch that sets `refetchInterval` to 5s, which re-fetches every loaded page.
+- **Charts** use Recharts with the brand colour from the theme; keep chart code inside the feature that owns it.
 
 ### React Query defaults
 

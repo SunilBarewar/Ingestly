@@ -1,6 +1,8 @@
 import type {
   ApiKeyResponse,
   CreateProjectBody,
+  DashboardQuery,
+  DashboardResponse,
   ListEventsQuery,
   ListEventsResponse,
   ProjectListResponse,
@@ -18,6 +20,9 @@ export const projects = {
 
   update: (id: string, data: UpdateProjectBody) =>
     api.patch<ProjectResponse>(`/projects/${id}`, data).then((r) => r.data),
+
+  dashboard: (id: string, params: Partial<DashboardQuery>) =>
+    api.get<DashboardResponse>(`/projects/${id}/dashboard`, { params }).then((r) => r.data),
 
   listEvents: (id: string, params: Partial<ListEventsQuery>) =>
     api.get<ListEventsResponse>(`/projects/${id}/events`, { params }).then((r) => r.data),
