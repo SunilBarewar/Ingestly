@@ -1,6 +1,8 @@
 import type {
   ApiKeyResponse,
   CreateProjectBody,
+  ListEventsQuery,
+  ListEventsResponse,
   ProjectListResponse,
   ProjectResponse,
   UpdateProjectBody,
@@ -16,6 +18,9 @@ export const projects = {
 
   update: (id: string, data: UpdateProjectBody) =>
     api.patch<ProjectResponse>(`/projects/${id}`, data).then((r) => r.data),
+
+  listEvents: (id: string, params: Partial<ListEventsQuery>) =>
+    api.get<ListEventsResponse>(`/projects/${id}/events`, { params }).then((r) => r.data),
 
   generateApiKey: (id: string) =>
     api.post<ApiKeyResponse>(`/projects/${id}/api-key`).then((r) => r.data),
