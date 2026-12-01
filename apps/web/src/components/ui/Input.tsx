@@ -11,10 +11,7 @@ export function Input({ label, error, hint, id, className = "", ...props }: Inpu
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label
-        htmlFor={inputId}
-        className="text-sm font-medium text-stone-700"
-      >
+      <label htmlFor={inputId} className="text-sm font-medium text-stone-700">
         {label}
       </label>
       <input
@@ -29,12 +26,8 @@ export function Input({ label, error, hint, id, className = "", ...props }: Inpu
         ].join(" ")}
         {...props}
       />
-      {error && (
-        <p className="text-xs text-red-500">{error}</p>
-      )}
-      {hint && !error && (
-        <p className="text-xs text-stone-400">{hint}</p>
-      )}
+      {error && <p className="text-xs text-red-500">{error}</p>}
+      {hint && !error && <p className="text-xs text-stone-400">{hint}</p>}
     </div>
   );
 }

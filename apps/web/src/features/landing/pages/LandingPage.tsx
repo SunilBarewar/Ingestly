@@ -9,13 +9,12 @@ export function LandingPage() {
       </div>
 
       <h1 className="max-w-xl text-5xl font-semibold tracking-tight text-stone-900">
-        High-throughput event ingestion,{" "}
-        <span className="text-brand-600">built for scale</span>
+        High-throughput event ingestion, <span className="text-brand-600">built for scale</span>
       </h1>
 
       <p className="mt-5 max-w-md text-base leading-relaxed text-stone-500">
-        Collect millions of events through a simple HTTP API. Kafka-powered
-        streaming, ClickHouse analytics, designed for production from day one.
+        Collect millions of events through a simple HTTP API. Kafka-powered streaming, ClickHouse
+        analytics, designed for production from day one.
       </p>
 
       <div className="mt-8 flex items-center gap-3">

@@ -110,11 +110,7 @@ export function ProjectSwitcher({ project, projects }: ProjectSwitcherProps) {
         </PopoverContent>
       </Popover>
 
-      <ProjectSettingsDialog
-        project={project}
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-      />
+      <ProjectSettingsDialog project={project} open={settingsOpen} onOpenChange={setSettingsOpen} />
       <CreateProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
     </>
   );

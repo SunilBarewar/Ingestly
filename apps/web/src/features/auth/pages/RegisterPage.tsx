@@ -38,9 +38,7 @@ export function RegisterPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
           Create your account
         </h1>
-        <p className="mt-1.5 text-sm text-stone-500">
-          Start ingesting events in minutes
-        </p>
+        <p className="mt-1.5 text-sm text-stone-500">Start ingesting events in minutes</p>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-5">

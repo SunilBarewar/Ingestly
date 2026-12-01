@@ -26,27 +26,18 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <div className="relative z-10 flex items-center gap-2.5">
           <div className="flex size-8 items-center justify-center rounded-lg bg-brand-600">
             <svg viewBox="0 0 16 16" fill="none" className="size-4">
-              <path
-                d="M3 8h10M8 3v10"
-                stroke="white"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
+              <path d="M3 8h10M8 3v10" stroke="white" strokeWidth="2" strokeLinecap="round" />
               <circle cx="8" cy="8" r="3" stroke="white" strokeWidth="1.5" />
             </svg>
           </div>
-          <span className="text-base font-semibold tracking-tight text-white">
-            Ingestly
-          </span>
+          <span className="text-base font-semibold tracking-tight text-white">Ingestly</span>
         </div>
 
         {/* Bottom copy */}
         <div className="relative z-10 mt-auto">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1">
             <span className="size-1.5 rounded-full bg-brand-500" />
-            <span className="text-xs text-stone-400">
-              High-throughput event ingestion
-            </span>
+            <span className="text-xs text-stone-400">High-throughput event ingestion</span>
           </div>
           <p className="text-2xl font-medium leading-snug tracking-tight text-white">
             Collect millions of events.
@@ -54,8 +45,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             <span className="text-stone-400">Process them in real time.</span>
           </p>
           <p className="mt-5 text-sm leading-relaxed text-stone-500">
-            Kafka-powered streaming · ClickHouse analytics ·{" "}
-            <br className="hidden xl:block" />
+            Kafka-powered streaming · ClickHouse analytics · <br className="hidden xl:block" />
             Built for scale from day one.
           </p>
         </div>
@@ -67,18 +57,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <div className="mb-10 flex items-center gap-2 lg:hidden">
           <div className="flex size-7 items-center justify-center rounded-lg bg-brand-600">
             <svg viewBox="0 0 16 16" fill="none" className="size-3.5">
-              <path
-                d="M3 8h10M8 3v10"
-                stroke="white"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
+              <path d="M3 8h10M8 3v10" stroke="white" strokeWidth="2" strokeLinecap="round" />
               <circle cx="8" cy="8" r="3" stroke="white" strokeWidth="1.5" />
             </svg>
           </div>
-          <span className="text-base font-semibold tracking-tight text-stone-900">
-            Ingestly
-          </span>
+          <span className="text-base font-semibold tracking-tight text-stone-900">Ingestly</span>
         </div>
 
         <div className="w-full max-w-[360px]">{children}</div>

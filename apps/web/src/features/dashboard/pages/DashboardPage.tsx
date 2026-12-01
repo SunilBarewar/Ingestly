@@ -18,7 +18,10 @@ export function DashboardPage() {
 
   if (isError) {
     return (
-      <PageMessage title="Couldn't load your projects" description="Check your connection and retry.">
+      <PageMessage
+        title="Couldn't load your projects"
+        description="Check your connection and retry."
+      >
         <Button onClick={() => refetch()}>Retry</Button>
       </PageMessage>
     );

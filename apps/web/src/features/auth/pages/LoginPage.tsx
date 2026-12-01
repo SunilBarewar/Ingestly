@@ -38,12 +38,8 @@ export function LoginPage() {
   return (
     <AuthLayout>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
-          Welcome back
-        </h1>
-        <p className="mt-1.5 text-sm text-stone-500">
-          Sign in to your Ingestly account
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-stone-900">Welcome back</h1>
+        <p className="mt-1.5 text-sm text-stone-500">Sign in to your Ingestly account</p>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-5">
