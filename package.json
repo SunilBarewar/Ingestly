@@ -12,6 +12,7 @@
     "db:migrate": "pnpm --filter @ingestly/db db:migrate",
     "clickhouse:migrate": "pnpm --filter @ingestly/clickhouse migrate",
     "kafka:topics": "pnpm --filter @ingestly/kafka topics",
+    "load-test": "pnpm --filter @ingestly/load-test start",
     "lint": "oxlint",
     "test": "turbo test",
     "typecheck": "turbo typecheck",
